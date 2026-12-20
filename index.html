@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HVAC AI Receptionist &amp; n8n Lead Automation — Advanced Demo</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.75; }
+      75% { transform: scale(1.22); opacity: 0; }
+      100% { transform: scale(1.22); opacity: 0; }
+    }
+    .pulse-ring {
+      animation: pulseRing 1.5s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+    @keyframes eqBar {
+      0%, 100% { height: 5px; }
+      50% { height: 20px; }
+    }
+    .eq-bar {
+      animation: eqBar 0.75s ease-in-out infinite;
+    }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    .flow-active {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 0.7s linear infinite;
+    }
+    .node-selected {
+      box-shadow: 0 0 0 2px var(--primary);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-6 m-0">
+  <div class="max-w-7xl mx-auto space-y-5">
+
+    <!-- Top Command Bar -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+      <div class="space-y-1.5 min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--background)] border border-[var(--border)] text-[var(--success)]">
+            <span class="w-2 h-2 rounded-full bg-[var(--success)]"></span>
+            Production Workflow v2.4
+          </span>
+          <span class="text-xs text-[var(--muted-foreground)]">AI Voice Receptionist • n8n Router • Instant Dispatch</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-semibold tracking-tight">HVAC Missed-Call-to-Booked-Job Engine</h1>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">
+          Interactive end-to-end simulation: live voice qualification, branching n8n orchestration, CRM sync, and homeowner SMS confirmation.
+        </p>
+      </div>
+
+      <!-- Controls + Stack Selector -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <label class="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs">
+          <span class="text-[var(--muted-foreground)]">Stack</span>
+          <select id="stack-select" class="bg-transparent text-[var(--foreground)] font-medium focus:outline-none cursor-pointer">
+            <option value="vapi-ghl">Vapi + n8n + GoHighLevel</option>
+            <option value="retell-st">Retell AI + n8n + ServiceTitan</option>
+            <option value="bland-jobber">Bland AI + n8n + Jobber</option>
+          </select>
+        </label>
+
+        <button id="btn-sound" type="button" class="px-3 py-2 rounded-lg text-xs font-medium bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer" title="Toggle subtle UI sound cues">
+          Sound: Off
+        </button>
+
+        <button id="btn-run" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
+          <span id="btn-run-label">Run Live Demo</span>
+        </button>
+
+        <button id="btn-step" type="button" class="px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer">
+          Step
+        </button>
+
+        <button id="btn-reset" type="button" class="px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer">
+          Reset
+        </button>
+      </div>
+    </header>
+
+    <!-- Scenario Picker + KPI Strip -->
+    <section class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+      <div class="xl:col-span-8 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Inbound Call Scenario</span>
+          <span id="scenario-meta" class="text-xs font-mono text-[var(--primary)]"></span>
+        </div>
+        <div id="scenario-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+      </div>
+
+      <div class="xl:col-span-4 grid grid-cols-2 gap-2.5">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 flex flex-col justify-between">
+          <span class="text-xs text-[var(--muted-foreground)]">Answer Latency</span>
+          <span class="text-xl font-semibold font-mono tabular-nums text-[var(--success)]">1.1s</span>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 flex flex-col justify-between">
+          <span class="text-xs text-[var(--muted-foreground)]">Time to Book</span>
+          <span id="kpi-book-time" class="text-xl font-semibold font-mono tabular-nums text-[var(--primary)]">38s</span>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 flex flex-col justify-between">
+          <span class="text-xs text-[var(--muted-foreground)]">Workflow Latency</span>
+          <span id="kpi-exec-ms" class="text-xl font-semibold font-mono tabular-nums">0 ms</span>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 flex flex-col justify-between">
+          <span class="text-xs text-[var(--muted-foreground)]">Est. Ticket</span>
+          <span id="kpi-ticket" class="text-xl font-semibold font-mono tabular-nums text-[var(--success)]">$850</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 3-Column Interactive Stage -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- Left: AI Voice Receptionist Simulator -->
+      <div class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden">
+        <div class="px-4 py-3 border-b border-[var(--card-border)] flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="relative flex items-center justify-center w-9 h-9 rounded-full bg-[var(--background)] border border-[var(--border)] shrink-0">
+              <span id="voice-pulse" class="hidden absolute inset-0 rounded-full border-2 border-[var(--primary)] pulse-ring"></span>
+              <svg class="w-4 h-4 text-[var(--primary)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/>
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold truncate">Ava • AI Voice Agent</div>
+              <div id="call-status" class="text-xs text-[var(--muted-foreground)] truncate">Standby</div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <div id="voice-eq" class="hidden items-center gap-0.5 h-5">
+              <span class="w-1 rounded-full bg-[var(--primary)] eq-bar" style="animation-delay:0ms"></span>
+              <span class="w-1 rounded-full bg-[var(--primary)] eq-bar" style="animation-delay:140ms"></span>
+              <span class="w-1 rounded-full bg-[var(--primary)] eq-bar" style="animation-delay:280ms"></span>
+              <span class="w-1 rounded-full bg-[var(--primary)] eq-bar" style="animation-delay:90ms"></span>
+            </div>
+            <span id="call-timer" class="text-xs font-mono tabular-nums px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">00:00</span>
+          </div>
+        </div>
+
+        <div id="transcript-box" class="p-4 space-y-3 min-h-[270px]"></div>
+
+        <div class="px-4 py-3 border-t border-[var(--card-border)] bg-[var(--background)] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Live Entity Extraction</span>
+            <span id="confidence-pill" class="text-xs font-mono text-[var(--success)]"></span>
+          </div>
+          <div id="captured-fields" class="grid grid-cols-2 gap-2 text-xs"></div>
+        </div>
+      </div>
+
+      <!-- Center: Visual n8n Branching Canvas -->
+      <div class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden">
+        <div class="px-4 py-3 border-b border-[var(--card-border)] flex items-center justify-between">
+          <div>
+            <div class="text-sm font-semibold">n8n Orchestration Graph</div>
+            <div class="text-xs text-[var(--muted-foreground)]">Click any node to inspect JSON &amp; timing</div>
+          </div>
+          <span id="pipeline-progress" class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">0 / 6</span>
+        </div>
+
+        <div class="p-4 space-y-2" id="n8n-canvas"></div>
+      </div>
+
+      <!-- Right: Live Business Outputs -->
+      <div class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden">
+        <div class="px-4 py-2.5 border-b border-[var(--card-border)] flex items-center gap-1 overflow-x-auto whitespace-nowrap" role="tablist">
+          <button data-output-tab="phone" class="output-tab px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer">SMS &amp; Slot</button>
+          <button data-output-tab="crm" class="output-tab px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer">CRM Card</button>
+          <button data-output-tab="logs" class="output-tab px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer">Exec Logs</button>
+          <button data-output-tab="json" class="output-tab px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer">Node JSON</button>
+        </div>
+
+        <div id="output-panel" class="p-4 min-h-[390px]"></div>
+      </div>
+
+    </section>
+
+    <!-- Interactive ROI Calculator -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">HVAC Revenue Impact Estimator</div>
+          <h2 class="text-base sm:text-lg font-semibold">How much revenue are missed calls costing?</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Adjust weekly missed calls and average ticket size to estimate recoverable monthly revenue.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center lg:w-3/5">
+          <label class="space-y-1.5 text-xs">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Missed Calls / Wk</span>
+              <span id="roi-calls-val" class="font-mono font-semibold">12</span>
+            </div>
+            <input id="roi-calls" type="range" min="2" max="40" value="12" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+
+          <label class="space-y-1.5 text-xs">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Avg Job Value</span>
+              <span id="roi-ticket-val" class="font-mono font-semibold">$650</span>
+            </div>
+            <input id="roi-ticket" type="range" min="200" max="3000" step="50" value="650" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+
+          <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-center">
+            <div class="text-xs text-[var(--muted-foreground)]">Est. Monthly Recovery (35% close)</div>
+            <div id="roi-total" class="text-xl font-semibold font-mono tabular-nums text-[var(--success)]">$10,920/mo</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const STACKS = {
+      'vapi-ghl': { voice: 'Vapi Voice', crm: 'GoHighLevel', cal: 'GHL Calendar', sms: 'Twilio SMS' },
+      'retell-st': { voice: 'Retell AI', crm: 'ServiceTitan', cal: 'ST Dispatch', sms: 'Twilio SMS' },
+      'bland-jobber': { voice: 'Bland AI', crm: 'Jobber CRM', cal: 'Jobber Schedule', sms: 'Jobber SMS' }
+    };
+
+    const SCENARIOS = [
+      {
+        id: 'emergency',
+        title: 'Emergency AC Outage',
+        tag: 'Urgent',
+        tone: 'error',
+        routeBranch: 'Route A: Immediate Dispatch',
+        caller: 'Marcus Vance',
+        phone: '(512) 555-0194',
+        zip: '78704',
+        issue: 'AC blowing warm air (86°F indoor)',
+        urgency: 'Emergency • Same-Day',
+        slot: 'Today, 2:00 PM – 4:00 PM',
+        ticket: '$850',
+        bookTime: '38s',
+        confidence: '99.2% match',
+        transcript: [
+          { who: 'ai', text: 'Apex Cooling & Heating, this is Ava. Are you calling for an urgent repair or routine service?' },
+          { who: 'caller', text: 'Urgent! Our AC stopped cooling and it’s already 86 degrees inside.' },
+          { who: 'ai', text: 'Let’s get a tech out today. Can I get your name and ZIP code to check dispatch?' },
+          { who: 'caller', text: 'Marcus Vance, 78704. Do you have anything this afternoon?' },
+          { who: 'ai', text: 'Yes—I’ve locked in our 2:00 PM to 4:00 PM emergency window and texted your confirmation.' }
+        ],
+        sms: 'Apex Cooling: Confirmed! Your emergency AC dispatch is set for Today 2:00–4:00 PM (78704). Tech #3 will text 15 min before arrival.',
+        crmStage: 'Dispatched • Priority 1',
+        crmNotes: '86°F indoor temp, no cooling. Auto-routed to South Austin emergency crew.'
+      },
+      {
+        id: 'install',
+        title: 'Heat Pump Quote',
+        tag: 'High Ticket',
+        tone: 'success',
+        routeBranch: 'Route B: Senior Estimator',
+        caller: 'Elena Rostova',
+        phone: '(512) 555-0148',
+        zip: '78746',
+        issue: 'Replace 16-yr-old 3-ton unit',
+        urgency: 'Estimate • This Week',
+        slot: 'Thu, 10:30 AM – 11:30 AM',
+        ticket: '$10,500',
+        bookTime: '42s',
+        confidence: '98.7% match',
+        transcript: [
+          { who: 'ai', text: 'Thanks for calling Apex Cooling & Heating, Ava speaking. How can I help today?' },
+          { who: 'caller', text: 'Our 16-year-old AC is failing. We want a quote for a high-efficiency heat pump.' },
+          { who: 'ai', text: 'We offer free replacement estimates. May I have your name and ZIP code?' },
+          { who: 'caller', text: 'Elena Rostova, 78746. Thursday morning works best for us.' },
+          { who: 'ai', text: 'Booked! Our senior estimator is scheduled for Thursday at 10:30 AM. Confirmation sent!' }
+        ],
+        sms: 'Apex Cooling: Hi Elena, your free Heat Pump Estimate is confirmed for Thu 10:30 AM (78746). Reply anytime to update.',
+        crmStage: 'Qualified Estimate • VIP',
+        crmNotes: '16-yr-old 3-ton replacement. High-efficiency heat pump + federal tax credit interest.'
+      },
+      {
+        id: 'afterhours',
+        title: '11:42 PM Furnace',
+        tag: 'After-Hours',
+        tone: 'warning',
+        routeBranch: 'Route C: Morning Queue',
+        caller: 'David Kim',
+        phone: '(512) 555-0172',
+        zip: '78731',
+        issue: 'Furnace clicking, no ignition',
+        urgency: 'Next-Morning Priority',
+        slot: 'Tomorrow, 8:00 AM – 10:00 AM',
+        ticket: '$420',
+        bookTime: '35s',
+        confidence: '99.0% match',
+        transcript: [
+          { who: 'ai', text: 'Apex Cooling 24/7 line, I’m Ava. What’s happening with your heating system?' },
+          { who: 'caller', text: 'It’s almost midnight and the furnace keeps clicking without lighting. No gas smell.' },
+          { who: 'ai', text: 'Glad there’s no gas odor. Let’s get you first-thing tomorrow. Name and ZIP?' },
+          { who: 'caller', text: 'David Kim, 78731. 8 AM tomorrow is great.' },
+          { who: 'ai', text: 'You’re confirmed for 8:00–10:00 AM tomorrow, David. I just texted your booking.' }
+        ],
+        sms: 'Apex Cooling: Hi David, your 8:00–10:00 AM furnace diagnostic is confirmed for tomorrow (78731). Sleep warm!',
+        crmStage: 'Booked After-Hours • AM #1',
+        crmNotes: 'Captured 11:42 PM. Igniter/flame sensor check; caller confirmed no gas odor.'
+      },
+      {
+        id: 'commercial',
+        title: 'Commercial RTU',
+        tag: 'B2B Account',
+        tone: 'primary',
+        routeBranch: 'Route A: Commercial Desk',
+        caller: 'Priya Nair',
+        phone: '(512) 555-0189',
+        zip: '78701',
+        issue: 'Rooftop unit alarm at clinic',
+        urgency: 'Commercial SLA • Today',
+        slot: 'Today, 4:00 PM – 5:30 PM',
+        ticket: '$1,850',
+        bookTime: '40s',
+        confidence: '99.4% match',
+        transcript: [
+          { who: 'ai', text: 'Apex Commercial & Residential HVAC, Ava speaking. How can I assist?' },
+          { who: 'caller', text: 'Our dental clinic’s 5-ton rooftop unit is throwing a high-pressure fault.' },
+          { who: 'ai', text: 'We handle commercial RTUs with same-day SLA. Can I grab your name and ZIP?' },
+          { who: 'caller', text: 'Priya Nair, 78701. Anytime after 3:30 PM works.' },
+          { who: 'ai', text: 'Reserved 4:00–5:30 PM today with our commercial tech. Details sent via SMS!' }
+        ],
+        sms: 'Apex Commercial HVAC: Confirmed RTU diagnostic Today 4:00–5:30 PM at 78701. Commercial Tech Lead assigned.',
+        crmStage: 'Commercial SLA • Active',
+        crmNotes: '5-ton clinic RTU high-pressure fault. Same-day commercial dispatch.'
+      }
+    ];
+
+    const NODES = [
+      { id: 'webhook', title: '1. Inbound Call Webhook', subKey: 'voice', badge: 'Trigger', ms: 120 },
+      { id: 'extract', title: '2. AI Intent & Entity Parser', subText: 'GPT-4o / Structured JSON', badge: 'AI Node', ms: 340 },
+      { id: 'router', title: '3. Urgency & Territory Router', subText: 'Switch: Emergency / Quote / AM', badge: 'Branch', ms: 410 },
+      { id: 'calendar', title: '4. Reserve Dispatch Window', subKey: 'cal', badge: 'Booking', ms: 690 },
+      { id: 'crm', title: '5. Upsert Contact & Deal', subKey: 'crm', badge: 'CRM', ms: 920 },
+      { id: 'sms', title: '6. Homeowner SMS + Tech Ping', subKey: 'sms', badge: 'Notify', ms: 1140 }
+    ];
+
+    let scenarioIdx = 0;
+    let stackKey = 'vapi-ghl';
+    let step = 0; // 0..6
+    let selectedNode = 0;
+    let outputTab = 'phone';
+    let soundOn = false;
+    let timer = null;
+    let callTimer = null;
+    let elapsedSec = 0;
+    let audioCtx = null;
+
+    function playTone(freq, dur = 0.08) {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    function toneBorder(tone) {
+      if (tone === 'error') return 'text-[var(--error)] border-[var(--error)]';
+      if (tone === 'success') return 'text-[var(--success)] border-[var(--success)]';
+      if (tone === 'warning') return 'text-[var(--warning)] border-[var(--warning)]';
+      return 'text-[var(--primary)] border-[var(--primary)]';
+    }
+
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function renderScenarios() {
+      const s = SCENARIOS[scenarioIdx];
+      document.getElementById('scenario-meta').textContent = `${s.routeBranch}`;
+      document.getElementById('kpi-book-time').textContent = s.bookTime;
+      document.getElementById('kpi-ticket').textContent = s.ticket;
+
+      const grid = document.getElementById('scenario-grid');
+      grid.innerHTML = SCENARIOS.map((item, i) => {
+        const active = i === scenarioIdx;
+        return `
+          <button type="button" data-sc="${i}" class="text-left p-3 rounded-xl border transition cursor-pointer ${
+            active
+              ? 'bg-[var(--background)] border-[var(--primary)]'
+              : 'bg-transparent border-[var(--border)] hover:border-[var(--muted-foreground)]'
+          }">
+            <div class="flex items-center justify-between gap-1.5 mb-1">
+              <span class="text-xs font-semibold truncate">${item.title}</span>
+              <span class="text-xs px-1.5 py-0.5 rounded border ${toneBorder(item.tone)} shrink-0">${item.tag}</span>
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)] truncate">${item.issue}</div>
+          </button>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('button[data-sc]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          stopRun();
+          scenarioIdx = Number(btn.dataset.sc);
+          step = 0;
+          selectedNode = 0;
+          elapsedSec = 0;
+          renderAll();
+        });
+      });
+    }
+
+    function renderVoice() {
+      const s = SCENARIOS[scenarioIdx];
+      const box = document.getElementById('transcript-box');
+      const status = document.getElementById('call-status');
+      const pulse = document.getElementById('voice-pulse');
+      const eq = document.getElementById('voice-eq');
+      const conf = document.getElementById('confidence-pill');
+
+      document.getElementById('call-timer').textContent = formatTime(elapsedSec);
+      conf.textContent = step >= 2 ? s.confidence : '';
+
+      if (step === 0) {
+        status.textContent = 'Ready for inbound call';
+        pulse.classList.add('hidden');
+        eq.classList.add('hidden');
+        eq.classList.remove('flex');
+        box.innerHTML = `
+          <div class="text-xs text-[var(--muted-foreground)] text-center py-14 space-y-2">
+            <div class="text-sm font-medium text-[var(--foreground)]">${s.caller} • ${s.phone}</div>
+            <div>Click <strong class="text-[var(--primary)]">Run Live Demo</strong> to answer in 1.1s and run n8n.</div>
+          </div>
+        `;
+      } else {
+        const running = timer !== null && step < 6;
+        status.textContent = step < 6 ? `Speaking with ${s.caller}…` : `Booked & synced (${s.bookTime})`;
+        pulse.classList.toggle('hidden', !running);
+        eq.classList.toggle('hidden', !running);
+        eq.classList.toggle('flex', running);
+
+        const lines = s.transcript.slice(0, Math.min(step, s.transcript.length));
+        box.innerHTML = lines.map(line => {
+          const isAi = line.who === 'ai';
+          return `
+            <div class="flex flex-col ${isAi ? 'items-start' : 'items-end'}">
+              <span class="text-xs text-[var(--muted-foreground)] mb-0.5">${isAi ? 'Ava (AI)' : s.caller}</span>
+              <div class="max-w-[90%] px-3 py-2 rounded-xl text-xs leading-relaxed ${
+                isAi
+                  ? 'bg-[var(--background)] border border-[var(--border)]'
+                  : 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+              }">${line.text}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const fields = [
+        { k: 'Caller', v: step >= 2 ? s.caller : '—' },
+        { k: 'ZIP', v: step >= 2 ? s.zip : '—' },
+        { k: 'Route', v: step >= 3 ? s.tag : '—' },
+        { k: 'Window', v: step >= 4 ? s.slot : '—' }
+      ];
+      document.getElementById('captured-fields').innerHTML = fields.map(f => `
+        <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--card-border)] min-w-0">
+          <div class="text-xs text-[var(--muted-foreground)]">${f.k}</div>
+          <div class="font-medium truncate">${f.v}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderCanvas() {
+      const stack = STACKS[stackKey];
+      const s = SCENARIOS[scenarioIdx];
+      document.getElementById('pipeline-progress').textContent = `${step} / ${NODES.length}`;
+      document.getElementById('kpi-exec-ms').textContent = step === 0 ? '0 ms' : `${NODES[step - 1].ms} ms`;
+
+      const canvas = document.getElementById('n8n-canvas');
+      canvas.innerHTML = NODES.map((node, i) => {
+        const num = i + 1;
+        const done = step >= num;
+        const active = step === num;
+        const isSel = selectedNode === i;
+        const sub = node.subKey ? `${stack[node.subKey]} → n8n` : (i === 2 && step >= 3 ? s.routeBranch : node.subText);
+
+        const connector = i < NODES.length - 1 ? `
+          <div class="flex justify-center py-0.5">
+            <svg width="24" height="18" viewBox="0 0 24 18" class="overflow-visible">
+              <line x1="12" y1="0" x2="12" y2="18" stroke="${done ? 'var(--primary)' : 'var(--border)'}" stroke-width="2" class="${active ? 'flow-active' : ''}" />
+            </svg>
+          </div>
+        ` : '';
+
+        return `
+          <div>
+            <button type="button" data-node="${i}" class="w-full text-left p-2.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2.5 ${
+              isSel ? 'node-selected border-[var(--primary)] bg-[var(--background)]' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--muted-foreground)]'
+            }">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 ${
+                  active ? 'bg-[var(--primary)]' : done ? 'bg-[var(--success)]' : 'bg-[var(--muted-foreground)] opacity-40'
+                }"></span>
+                <div class="min-w-0">
+                  <div class="text-xs sm:text-sm font-medium truncate">${node.title}</div>
+                  <div class="text-xs text-[var(--muted-foreground)] truncate">${sub}</div>
+                </div>
+              </div>
+              <span class="text-xs font-mono px-2 py-0.5 rounded border border-[var(--border)] shrink-0 ${
+                done ? 'text-[var(--success)]' : 'text-[var(--muted-foreground)]'
+              }">${done ? `${node.ms}ms` : node.badge}</span>
+            </button>
+            ${connector}
+          </div>
+        `;
+      }).join('');
+
+      canvas.querySelectorAll('button[data-node]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedNode = Number(btn.dataset.node);
+          outputTab = 'json';
+          renderCanvas();
+          renderOutput();
+        });
+      });
+    }
+
+    function getPayload(i) {
+      const s = SCENARIOS[scenarioIdx];
+      const st = STACKS[stackKey];
+      const map = [
+        { source: st.voice, event: 'call.completed', caller: s.phone, answer_ms: 1100 },
+        { parser: 'structured_output', name: s.caller, zip: s.zip, issue: s.issue, confidence: s.confidence },
+        { router: 'urgency_switch', matched_branch: s.routeBranch, priority: s.tag },
+        { integration: st.cal, action: 'reserve_slot', slot: s.slot, status: 'confirmed' },
+        { integration: st.crm, action: 'upsert_deal', stage: s.crmStage, est_value: s.ticket },
+        { integration: st.sms, to: s.phone, status: 'delivered', slack_alert: '#dispatch-live' }
+      ];
+      return JSON.stringify(map[i], null, 2);
+    }
+
+    function renderOutput() {
+      const s = SCENARIOS[scenarioIdx];
+      const st = STACKS[stackKey];
+
+      document.querySelectorAll('.output-tab').forEach(btn => {
+        const active = btn.dataset.outputTab === outputTab;
+        btn.className = `output-tab px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
+          active
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+        }`;
+      });
+
+      const panel = document.getElementById('output-panel');
+      if (outputTab === 'phone') {
+        const booked = step >= 4;
+        const smsSent = step >= 6;
+        panel.innerHTML = `
+          <div class="space-y-4">
+            <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">${st.cal}</span>
+                <span class="font-mono ${booked ? 'text-[var(--success)]' : 'text-[var(--muted-foreground)]'}">${booked ? 'Booked' : 'Step 4'}</span>
+              </div>
+              <div class="text-sm font-semibold">${booked ? s.slot : 'Waiting for slot reservation…'}</div>
+              <div class="text-xs text-[var(--muted-foreground)]">${booked ? `${s.caller} • ZIP ${s.zip} • ${s.ticket} est.` : 'Run workflow to reserve'}</div>
+            </div>
+
+            <!-- Smartphone SMS Mockup -->
+            <div class="rounded-2xl border-2 border-[var(--border)] bg-[var(--background)] p-3 space-y-2.5">
+              <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)] pb-2 border-b border-[var(--card-border)]">
+                <span>Messages • ${s.phone}</span>
+                <span class="font-mono ${smsSent ? 'text-[var(--success)]' : ''}">${smsSent ? 'Delivered' : 'Pending'}</span>
+              </div>
+              <div class="p-3 rounded-xl bg-[var(--card)] border border-[var(--card-border)] text-xs leading-relaxed">
+                ${smsSent ? s.sms : 'Homeowner SMS confirmation will appear here at Step 6.'}
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (outputTab === 'crm') {
+        const synced = step >= 5;
+        panel.innerHTML = `
+          <div class="p-4 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">${st.crm} Deal</span>
+              <span class="text-xs font-mono ${synced ? 'text-[var(--success)]' : 'text-[var(--muted-foreground)]'}">${synced ? '200 OK' : 'Step 5'}</span>
+            </div>
+            <div class="space-y-2 text-xs">
+              <div class="flex justify-between py-1.5 border-b border-[var(--card-border)]">
+                <span class="text-[var(--muted-foreground)]">Lead</span>
+                <span class="font-medium">${synced ? s.caller : '—'}</span>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-[var(--card-border)]">
+                <span class="text-[var(--muted-foreground)]">Pipeline Stage</span>
+                <span class="font-medium text-[var(--primary)]">${synced ? s.crmStage : '—'}</span>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-[var(--card-border)]">
+                <span class="text-[var(--muted-foreground)]">Est. Value</span>
+                <span class="font-mono font-semibold text-[var(--success)]">${synced ? s.ticket : '—'}</span>
+              </div>
+              <div class="pt-1">
+                <div class="text-[var(--muted-foreground)] mb-1">AI Dispatch Notes</div>
+                <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)] leading-relaxed">
+                  ${synced ? s.crmNotes : 'CRM notes populate at Step 5.'}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (outputTab === 'logs') {
+        const executed = NODES.slice(0, step);
+        panel.innerHTML = executed.length === 0
+          ? `<div class="text-xs text-[var(--muted-foreground)] text-center py-16">Run the workflow to view real-time execution logs.</div>`
+          : `<div class="space-y-2">${executed.map(n => `
+              <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs">
+                <span class="truncate font-medium">${n.title}</span>
+                <span class="font-mono text-[var(--success)] shrink-0">200 OK • ${n.ms}ms</span>
+              </div>
+            `).join('')}</div>`;
+      } else {
+        const node = NODES[selectedNode];
+        panel.innerHTML = `
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold">${node.title}</span>
+              <span class="font-mono text-[var(--muted-foreground)]">${node.badge}</span>
+            </div>
+            <pre class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-mono overflow-x-auto leading-relaxed text-[var(--code-foreground)]">${getPayload(selectedNode)}</pre>
+          </div>
+        `;
+      }
+    }
+
+    function updateRoi() {
+      const calls = Number(document.getElementById('roi-calls').value);
+      const ticket = Number(document.getElementById('roi-ticket').value);
+      document.getElementById('roi-calls-val').textContent = calls;
+      document.getElementById('roi-ticket-val').textContent = `$${ticket.toLocaleString()}`;
+      const monthly = Math.round(calls * 4 * 0.35 * ticket);
+      document.getElementById('roi-total').textContent = `$${monthly.toLocaleString()}/mo`;
+    }
+
+    function renderAll() {
+      renderScenarios();
+      renderVoice();
+      renderCanvas();
+      renderOutput();
+      updateRoi();
+    }
+
+    function stopRun() {
+      if (timer) { clearInterval(timer); timer = null; }
+      if (callTimer) { clearInterval(callTimer); callTimer = null; }
+      document.getElementById('btn-run-label').textContent = 'Run Live Demo';
+    }
+
+    function stepForward() {
+      if (step < NODES.length) {
+        step += 1;
+        selectedNode = step - 1;
+        playTone(step === NODES.length ? 660 : 480);
+        renderVoice();
+        renderCanvas();
+        renderOutput();
+      } else {
+        stopRun();
+      }
+    }
+
+    document.getElementById('btn-run').addEventListener('click', () => {
+      if (timer) {
+        stopRun();
+        renderVoice();
+        return;
+      }
+      if (step >= NODES.length) {
+        step = 0;
+        elapsedSec = 0;
+      }
+      document.getElementById('btn-run-label').textContent = 'Pause';
+      stepForward();
+      callTimer = setInterval(() => {
+        elapsedSec += 1;
+        document.getElementById('call-timer').textContent = formatTime(elapsedSec);
+      }, 1000);
+      timer = setInterval(() => {
+        if (step >= NODES.length) {
+          stopRun();
+          renderVoice();
+        } else {
+          stepForward();
+        }
+      }, 1050);
+    });
+
+    document.getElementById('btn-step').addEventListener('click', () => {
+      stopRun();
+      elapsedSec += 6;
+      stepForward();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      stopRun();
+      step = 0;
+      selectedNode = 0;
+      elapsedSec = 0;
+      renderAll();
+    });
+
+    document.getElementById('stack-select').addEventListener('change', (e) => {
+      stackKey = e.target.value;
+      renderCanvas();
+      renderOutput();
+    });
+
+    document.getElementById('btn-sound').addEventListener('click', (e) => {
+      soundOn = !soundOn;
+      e.target.textContent = soundOn ? 'Sound: On' : 'Sound: Off';
+      if (soundOn) playTone(540);
+    });
+
+    document.querySelectorAll('.output-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        outputTab = btn.dataset.outputTab;
+        renderOutput();
+      });
+    });
+
+    document.getElementById('roi-calls').addEventListener('input', updateRoi);
+    document.getElementById('roi-ticket').addEventListener('input', updateRoi);
+
+    renderAll();
+  </script>
+</body>
+</html>
